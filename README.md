@@ -116,3 +116,7 @@ Re-run the install commands afterward.
 - Generated `models.json` files are mode `600` and store the API key from `.env`.
 - Download origins are HTTPS, and archives are checked by size and SHA-256, but the manifest itself is not signed. Review the installer if you do not trust `pi.dev` and `dl.earendil.com`.
 - The container runs as root inside rootless Podman; bind-mounted files remain owned by your host user through user namespaces.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
