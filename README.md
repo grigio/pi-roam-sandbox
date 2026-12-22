@@ -4,6 +4,15 @@
 
 Project-contained setup for running Pi Roam with an OpenAI-compatible model provider and Radius disabled. Everything downloaded or created at runtime stays under `./data`; the real home directory is not modified.
 
+## How it works
+
+- `scripts/install-host.sh` installs Pi Roam into a private home under `data/host/home`.
+- `scripts/render-config.sh` writes Pi's provider config there from `.env`, with Radius disabled.
+- `scripts/pi-roam` runs that installation and keeps Pi data, logs, and cache under `data/host`.
+- The Podman sandbox is a separate install target under `data/container/home`, with its own Podman store under `data/podman`.
+
+The server listens on [http://localhost:8799](http://localhost:8799). On first start, open the owner sign-in link printed by `scripts/pi-roam` once to claim it, and do not share that link.
+
 ## Requirements
 
 - Linux with `curl` and `jq`
@@ -20,7 +29,7 @@ cp .env.example .env   # edit PI_LOCAL_BASE_URL and PI_LOCAL_MODEL
 ./scripts/pi-roam
 ```
 
-The last command starts the server if needed and prints the owner sign-in link. Do not share that link.
+The last command starts the server if needed and prints the owner sign-in link on first start. Then open http://localhost:8799.
 
 Useful host commands:
 
