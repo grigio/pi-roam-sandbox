@@ -21,11 +21,22 @@ mkdir -p "$HOME" "$TMPDIR" "$XDG_RUNTIME_DIR" \
   "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
 chmod 700 "$HOME" "$TMPDIR" "$XDG_RUNTIME_DIR"
 
-pi_roam=$HOME/.local/share/pi/install/current/bin/pi-roam
+install_root=$HOME/.local/share/pi/install/current
+pi_roam=$install_root/bin/pi-roam
 if [ ! -x "$pi_roam" ]; then
   printf 'pi-roam: Pi Roam is not installed in %s\n' "$HOME" >&2
   printf 'Run %s/scripts/install-host.sh first.\n' "$root" >&2
   exit 1
 fi
+
+node=$install_root/node/bin/node
+if [ ! -x "$node" ]; then
+  node=$(command -v node 2>/dev/null || true)
+fi
+if [ -z "$node" ] || [ ! -x "$node" ]; then
+  printf 'pi-roam: node not found to patch Pi Roam for LAN access\n' >&2
+  exit 1
+fi
+"$node" "$root/scripts/patch-lan-bind.mjs" "$install_root"
 
 exec "$pi_roam" "$@"

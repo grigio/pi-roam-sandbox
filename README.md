@@ -8,10 +8,10 @@ Project-contained setup for running Pi Roam with an OpenAI-compatible model prov
 
 - `scripts/install-host.sh` installs Pi Roam into a private home under `data/host/home`.
 - `scripts/render-config.sh` writes Pi's provider config there from `.env`, with Radius disabled.
-- `scripts/pi-roam` runs that installation and keeps Pi data, logs, and cache under `data/host`.
+- `scripts/pi-roam` runs that installation, keeps Pi data, logs, and cache under `data/host`, and patches the local install to listen on all interfaces at `0.0.0.0:8799`.
 - The Podman sandbox is a separate install target under `data/container/home`, with its own Podman store under `data/podman`.
 
-The server listens on [http://localhost:8799](http://localhost:8799). On first start, open the owner sign-in link printed by `scripts/pi-roam` once to claim it, and do not share that link.
+The server listens on `0.0.0.0:8799`, so it is reachable at [http://localhost:8799](http://localhost:8799) and from other devices on your network at `http://<host-ip>:8799`. On first start, open the owner sign-in link printed by `scripts/pi-roam` once to claim it, and do not share that link.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ cp .env.example .env   # edit PI_LOCAL_BASE_URL and PI_LOCAL_MODEL
 ./scripts/pi-roam
 ```
 
-The last command starts the server if needed and prints the owner sign-in link on first start. Then open http://localhost:8799.
+The last command starts the server if needed and prints the owner sign-in link on first start. Then open http://localhost:8799 or `http://<host-ip>:8799` from another device on the same network.
 
 Useful host commands:
 
@@ -122,6 +122,7 @@ Re-run the install commands afterward.
 ## Security notes
 
 - `.env` and `data/` are ignored by Git. Never commit or publish them; `data/` holds Pi data, credentials, logs, uploads, and Podman layers.
+- Binding `0.0.0.0:8799` exposes the sign-in page and API to your local network. Use it only on trusted networks and keep the host firewall closed to untrusted interfaces.
 - Generated `models.json` files are mode `600` and store the API key from `.env`.
 - Download origins are HTTPS, and archives are checked by size and SHA-256, but the manifest itself is not signed. Review the installer if you do not trust `pi.dev` and `dl.earendil.com`.
 - The container runs as root inside rootless Podman; bind-mounted files remain owned by your host user through user namespaces.
