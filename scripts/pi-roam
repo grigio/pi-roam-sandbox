@@ -1,0 +1,31 @@
+#!/bin/sh
+# Run the project-local Pi Roam installation with HOME and all runtime paths
+# under ./data/host. Works when invoked from this folder or through a symlink.
+set -eu
+
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in
+    /*) self=$link ;;
+    *) self=$(dirname -- "$self")/$link ;;
+  esac
+done
+root=$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd -P)
+PI_ROAM_ROOT=$root
+export PI_ROAM_ROOT
+
+. "$root/scripts/data-env.sh"
+
+mkdir -p "$HOME" "$TMPDIR" "$XDG_RUNTIME_DIR" \
+  "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+chmod 700 "$HOME" "$TMPDIR" "$XDG_RUNTIME_DIR"
+
+pi_roam=$HOME/.local/share/pi/install/current/bin/pi-roam
+if [ ! -x "$pi_roam" ]; then
+  printf 'pi-roam: Pi Roam is not installed in %s\n' "$HOME" >&2
+  printf 'Run %s/scripts/install-host.sh first.\n' "$root" >&2
+  exit 1
+fi
+
+exec "$pi_roam" "$@"

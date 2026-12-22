@@ -1,0 +1,48 @@
+# Sandbox for running https://pi.dev/roam/install.sh with Podman.
+# Run it through ./scripts/compose so Podman storage, runtime, and temporary
+# files also stay under ./data. Inside the container, /home/pi and /tmp are
+# bind-mounted from ./data/container. Default is non-interactive
+# (--yes --no-enroll). For the menu:
+#   INSTALL_ARGS="" ./scripts/compose run --rm pi-roam
+services:
+  pi-roam:
+    image: docker.io/library/debian:trixie-slim
+    init: true
+    # Host networking makes localhost in the container reach services on the host,
+    # such as the local model API in .env.
+    network_mode: host
+    environment:
+      HOME: /home/pi
+      TERM: ${TERM:-xterm-256color}
+      LANG: C.UTF-8
+      DEBIAN_FRONTEND: noninteractive
+      INSTALL_ARGS: ${INSTALL_ARGS---yes --no-enroll}
+      PI_INSTALLER_DL_BASE: ${PI_INSTALLER_DL_BASE:-https://dl.earendil.com}
+      PI_LOCAL_BASE_URL: ${PI_LOCAL_BASE_URL:-}
+      PI_LOCAL_API: ${PI_LOCAL_API:-openai-completions}
+      PI_LOCAL_API_KEY: ${PI_LOCAL_API_KEY:-local}
+      PI_LOCAL_MODEL: ${PI_LOCAL_MODEL:-}
+      PI_LOCAL_MODEL_NAME: ${PI_LOCAL_MODEL_NAME:-}
+      PI_LOCAL_CONTEXT_WINDOW: ${PI_LOCAL_CONTEXT_WINDOW:-}
+      PI_LOCAL_MAX_TOKENS: ${PI_LOCAL_MAX_TOKENS:-}
+      PI_LOCAL_DISCOVER_MODELS: ${PI_LOCAL_DISCOVER_MODELS:-1}
+    volumes:
+      - ./data/container/home:/home/pi:Z
+      - ./data/container/tmp:/tmp:Z
+      # Read-only source scripts and pi.json; rendered into the container home config on each run.
+      - ./scripts:/opt/pi-scripts:ro,Z
+    stdin_open: true
+    tty: true
+    command:
+      - /bin/sh
+      - -eu
+      - -c
+      - |
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends \
+          ca-certificates curl gzip jq libatomic1 libstdc++6 procps tar
+        rm -rf /var/lib/apt/lists/*
+        mkdir -p "$$HOME"
+        PI_CONFIG_SRC=/opt/pi-scripts sh /opt/pi-scripts/render-config.sh "$$HOME/.config/pi/server/default"
+        curl -fsSL https://pi.dev/roam/install.sh -o /tmp/pi-roam-install.sh
+        exec sh /tmp/pi-roam-install.sh $$INSTALL_ARGS

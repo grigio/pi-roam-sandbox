@@ -1,0 +1,25 @@
+# Runtime root: host Pi Roam home, container home and /tmp, Podman image and
+# container storage, installs, config output, logs, caches, uploads, scratch
+# folders, and possible Radius enrollment credentials/tokens. Never commit it.
+/data/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local compose overrides (may contain secrets or machine-specific paths)
+docker-compose.override.yml
+compose.override.yaml
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+
+# Keys and certificates
+*.pem
+*.key

@@ -1,0 +1,56 @@
+#!/bin/sh
+# Run Podman Compose with Podman's image store, container layers, config,
+# cache, temp files, and runtime state all kept under ./data/podman.
+set -eu
+
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in
+    /*) self=$link ;;
+    *) self=$(dirname -- "$self")/$link ;;
+  esac
+done
+root=$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd -P)
+
+podman_root=$root/data/podman
+export PI_ROAM_ROOT=$root
+export HOME=$podman_root/home
+export XDG_CONFIG_HOME=$HOME/.config
+export XDG_DATA_HOME=$HOME/.local/share
+export XDG_STATE_HOME=$HOME/.local/state
+export XDG_CACHE_HOME=$HOME/.cache
+export XDG_RUNTIME_DIR=$podman_root/run
+export TMPDIR=$podman_root/tmp
+
+mkdir -p "$HOME" "$XDG_CONFIG_HOME/containers" "$XDG_DATA_HOME" \
+  "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" "$TMPDIR" \
+  "$root/data/container/home" "$root/data/container/tmp"
+chmod 700 "$HOME" "$XDG_RUNTIME_DIR" "$TMPDIR"
+chmod 1777 "$root/data/container/tmp"
+
+storage_conf=$XDG_CONFIG_HOME/containers/storage.conf
+if [ ! -f "$storage_conf" ]; then
+  fs_type=$(stat -f -c %T "$podman_root" 2>/dev/null || true)
+  if [ "$fs_type" = btrfs ] && [ -x /usr/bin/fuse-overlayfs ]; then
+    cat > "$storage_conf" <<'EOF'
+# Podman store for this project. The kernel overlay driver refuses btrfs as a
+# backing filesystem, so use fuse-overlayfs when available.
+[storage]
+driver = "overlay"
+
+[storage.options.overlay]
+mount_program = "/usr/bin/fuse-overlayfs"
+EOF
+  else
+    cat > "$storage_conf" <<'EOF'
+# Podman store for this project.
+[storage]
+driver = "overlay"
+EOF
+  fi
+  chmod 600 "$storage_conf"
+fi
+
+cd "$root"
+exec podman compose "$@"
