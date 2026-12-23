@@ -18,7 +18,7 @@ The server listens on `0.0.0.0:8799`, so it is reachable at [http://localhost:87
 - Linux with `curl` and `jq`
 - Podman and `podman-compose` (for the sandbox)
 - An OpenAI-compatible API URL and model id
-- Network access to `pi.dev`, `dl.earendil.com`, and GitHub releases for donsetch
+- Network access to `pi.dev`, `dl.earendil.com`, and GitHub releases for donsetch and yt-dlp
 
 ## Quick start
 
@@ -92,7 +92,7 @@ To run the Pi Roam server in the sandbox after installing:
 
 Container home and `/tmp` are bind-mounted from `data/container/home` and `data/container/tmp`, so the sandbox's Pi data, chats, config, and install persist across container recreation. `./scripts/compose down` does not delete them. The sandbox uses host networking, so `localhost` in the container reaches services on the host. Config is re-rendered into the container home on every run. Only startup package installation runs as root; Pi Roam and the web terminal run as uid/gid 1000. On container start the entrypoint installs `curl`, `jq`, `procps`, `ca-certificates`, native runtime libraries, Chromium with fonts, and the other tools needed for donsetch and for `web_screenshot`, then installs the pinned donsetch v5.7.17 build from GitHub releases under the persistent container path `data/container/home/.local/share/pi-roam/donsetch/v5.7.17` with a `current` symlink. A version marker makes later starts skip the download.
 
-The sandbox's Pi Roam loads its own untracked plugin folder from `data/container/home/.config/pi/plugins/donsetch-pi-roam`. It provides the direct `web_search`, `web_fetch`, `web_crawl`, and `web_screenshot` tools through donsetch's MCP server (`donsetch mcp --supervised`). The plugin folder lives under ignored `data/` and is maintained independently from this repository; after editing it, restart the container's Pi Roam or run `apply` to pick up the changes.
+The sandbox's Pi Roam loads its own untracked plugin folders under `data/container/home/.config/pi/plugins/`. `donsetch-pi-roam` provides the direct `web_search`, `web_fetch`, `web_crawl`, and `web_screenshot` tools through donsetch's MCP server (`donsetch mcp --supervised`). `yextractor-pi-roam` lives in its independent repository at `data/plugins/yextractor-pi-roam`, bind-mounted by `docker-compose.yml` into the container plugin folder, and provides the direct `yextractor_transcript`, `yextractor_info`, and `yextractor_comments` tools through yt-dlp: cleaned plain-text YouTube transcripts, video metadata, and top comments (default 30, max 100). If yt-dlp is not already available via `YEXTRACTOR_YTDLP`, the persistent install, or `PATH`, the plugin downloads and SHA-256-verifies the pinned `2026.12.12` build under `data/container/home/.local/share/pi-roam/yt-dlp` on its first tool call. Both plugin sources live under ignored `data/`, are maintained independently from this repository, and pick up edits after restarting the container's Pi Roam or running `apply`.
 
 The sandbox and the host Pi Roam server are independent installs with separate data, so chats and settings are not shared between them. `./scripts/compose down` does not stop the host server; use `./scripts/pi-roam stop` for that.
 
@@ -105,7 +105,8 @@ The sandbox and the host Pi Roam server are independent installs with separate d
 | Host data, logs, cache | `data/host/home/.local/share/pi`, `.local/state/pi`, `.cache/pi` |
 | Sandbox home and `/tmp` | `data/container/home`, `data/container/tmp` |
 | Sandbox donsetch install | `data/container/home/.local/share/pi-roam/donsetch` |
-| Sandbox plugin (untracked) | `data/container/home/.config/pi/plugins/donsetch-pi-roam` |
+| Sandbox yt-dlp install | `data/container/home/.local/share/pi-roam/yt-dlp` |
+| Sandbox plugins (untracked) | `data/container/home/.config/pi/plugins/donsetch-pi-roam`, `data/plugins/yextractor-pi-roam` (bind-mounted into `data/container/home/.config/pi/plugins/yextractor-pi-roam`) |
 | Podman store and runtime | `data/podman/home`, `data/podman/run`, `data/podman/tmp` |
 
 All of `data/` is ignored by Git.

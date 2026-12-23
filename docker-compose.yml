@@ -34,6 +34,8 @@ services:
     volumes:
       - ./data/container/home:/home/pi:Z
       - ./data/container/tmp:/tmp:Z
+      # Independent yextractor plugin repository, mounted as a plugin folder.
+      - ./data/plugins/yextractor-pi-roam:/home/pi/.config/pi/plugins/yextractor-pi-roam:Z
       # Read-only source scripts and pi.json; rendered into the container home config on each run.
       - ./scripts:/opt/pi-scripts:ro,Z
     stdin_open: true
