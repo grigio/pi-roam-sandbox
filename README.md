@@ -72,23 +72,25 @@ After editing `.env` or `scripts/pi.json`, run `./scripts/render-config.sh` and 
 
 ## Podman sandbox
 
-`docker-compose.yml` runs the installer in a disposable Debian container. Always use the wrapper, which keeps Podman config, storage, cache, and runtime state under `data/podman`. Do not call `podman compose` or `podman-compose` directly: they use the user's Podman store instead of the project store and will not see or stop these containers.
+`docker-compose.yml` runs Pi Roam in a disposable Debian container. Always use the wrapper, which keeps Podman config, storage, cache, and runtime state under `data/podman`. Do not call `podman compose` or `podman-compose` directly: they use the user's Podman store instead of the project store and will not see or stop these containers.
+
+`./scripts/compose up` runs the installer or selected action in the foreground and exits when it finishes. It installs or upgrades Pi Roam; it does not start the Pi Roam server.
 
 ```bash
-./scripts/compose up                                    # install or upgrade (--yes --no-enroll)
-INSTALL_ARGS="" ./scripts/compose up                    # interactive menu
+./scripts/compose up                                    # install or upgrade (--yes --no-enroll), then exit
+INSTALL_ARGS="" ./scripts/compose up                    # interactive installer menu
 INSTALL_ARGS="--yes --upgrade --no-enroll" ./scripts/compose up
 INSTALL_ARGS="--uninstall" ./scripts/compose up
 ./scripts/compose down                                  # stop and remove sandbox containers, pods, and networks
 ```
 
-`./scripts/compose up` is the command to start the sandbox container. It runs in the foreground with the selected `INSTALL_ARGS`. `./scripts/compose down` stops and removes the sandbox container, its pod, and its network, even if a previous run was interrupted.
-
 To run the Pi Roam server in the sandbox after installing:
 
 ```bash
-./scripts/compose run --rm --no-deps pi-roam /home/pi/.local/bin/pi-roam server
+./scripts/compose serve                                # `server` is an alias
 ```
+
+`./scripts/compose serve` runs `pi-roam server` in the foreground using the same sandbox container environment. It listens on http://127.0.0.1:8799 and prints the owner sign-in link on first start. Leave it running while using the sandbox; press Ctrl-C to stop it. The first start of a new container installs its packages before the server comes up, so port 8799 can take about 30 seconds to respond. `./scripts/compose down` stops and removes the sandbox container, its pod, and its network, even if a previous run was interrupted.
 
 Container home and `/tmp` are bind-mounted from `data/container/home` and `data/container/tmp`, so the sandbox's Pi data, chats, config, and install persist across container recreation. `./scripts/compose down` does not delete them. The sandbox uses host networking, so `localhost` in the container reaches services on the host. Config is re-rendered into the container home on every run. Only startup package installation runs as root; Pi Roam and the web terminal run as uid/gid 1000. On container start the entrypoint installs `curl`, `jq`, `procps`, `ca-certificates`, native runtime libraries, Chromium with fonts, and the other tools needed for donsetch and for `web_screenshot`, then installs the pinned donsetch v5.7.17 build from GitHub releases under the persistent container path `data/container/home/.local/share/pi-roam/donsetch/v5.7.17` with a `current` symlink. A version marker makes later starts skip the download.
 

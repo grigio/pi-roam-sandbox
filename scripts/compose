@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run Podman Compose with Podman's image store, container layers, config,
 # cache, temp files, and runtime state all kept under ./data/podman.
+# `serve` (or `server`) runs the sandbox Pi Roam server through the same store.
 set -eu
 
 self=$0
@@ -58,7 +59,9 @@ EOF
 fi
 
 is_down=0
+is_up=0
 down_help=0
+up_help=0
 down_volumes=0
 expect_value=0
 command_seen=0
@@ -81,6 +84,8 @@ for arg in "$@"; do
         command_seen=1
         if [ "$arg" = down ]; then
           is_down=1
+        elif [ "$arg" = up ]; then
+          is_up=1
         fi
         ;;
     esac
@@ -88,6 +93,10 @@ for arg in "$@"; do
     case "$arg" in
       -h|--help) down_help=1 ;;
       -v|--volumes) down_volumes=1 ;;
+    esac
+  elif [ "$is_up" -eq 1 ]; then
+    case "$arg" in
+      -h|--help) up_help=1 ;;
     esac
   fi
 done
@@ -139,5 +148,29 @@ EOF
 
   exit "$status"
 fi
+
+if [ "$is_up" -eq 1 ] && [ "$up_help" -eq 0 ]; then
+  status=0
+  podman compose "$@" || status=$?
+  if [ "$status" -eq 0 ]; then
+    case "${INSTALL_ARGS-}" in
+      *--uninstall*) ;;
+      *)
+        printf '%s\n' \
+          'pi-roam: compose up runs the installer and exits; it does not start the server.' \
+          'pi-roam: start the sandbox server with: ./scripts/compose serve' >&2
+        ;;
+    esac
+  fi
+  exit "$status"
+fi
+
+case "${1:-}" in
+  serve|server)
+    shift
+    exec podman compose run --rm --no-deps pi-roam \
+      /home/pi/.local/bin/pi-roam server "$@"
+    ;;
+esac
 
 exec podman compose "$@"

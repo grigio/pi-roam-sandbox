@@ -2,8 +2,10 @@
 # Run it through ./scripts/compose so Podman storage, runtime, and temporary
 # files also stay under ./data. Inside the container, /home/pi and /tmp are
 # bind-mounted from ./data/container. Default is non-interactive
-# (--yes --no-enroll). Start it with `./scripts/compose up`; for the menu:
+# (--yes --no-enroll). Run the installer/upgrader with `./scripts/compose up`
+# (it exits when finished); for the menu:
 #   INSTALL_ARGS="" ./scripts/compose up
+# Start the installed Pi Roam server with `./scripts/compose serve`.
 services:
   pi-roam:
     image: docker.io/library/debian:trixie-slim
