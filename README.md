@@ -18,7 +18,7 @@ The server listens on `0.0.0.0:8799`, so it is reachable at [http://localhost:87
 - Linux with `curl` and `jq`
 - Podman and `podman-compose` (for the sandbox)
 - An OpenAI-compatible API URL and model id
-- Network access to `pi.dev` and `dl.earendil.com`
+- Network access to `pi.dev`, `dl.earendil.com`, and GitHub releases for donsetch
 
 ## Quick start
 
@@ -72,16 +72,29 @@ After editing `.env` or `scripts/pi.json`, run `./scripts/render-config.sh` and 
 
 ## Podman sandbox
 
-`docker-compose.yml` runs the installer in a disposable Debian container. Always use the wrapper, which keeps Podman config, storage, cache, and runtime state under `data/podman`:
+`docker-compose.yml` runs the installer in a disposable Debian container. Always use the wrapper, which keeps Podman config, storage, cache, and runtime state under `data/podman`. Do not call `podman compose` or `podman-compose` directly: they use the user's Podman store instead of the project store and will not see or stop these containers.
 
 ```bash
-./scripts/compose run --rm pi-roam                      # install or upgrade (--yes --no-enroll)
-INSTALL_ARGS="" ./scripts/compose run --rm pi-roam      # interactive menu
-INSTALL_ARGS="--yes --upgrade --no-enroll" ./scripts/compose run --rm pi-roam
-INSTALL_ARGS="--uninstall" ./scripts/compose run --rm pi-roam
+./scripts/compose up                                    # install or upgrade (--yes --no-enroll)
+INSTALL_ARGS="" ./scripts/compose up                    # interactive menu
+INSTALL_ARGS="--yes --upgrade --no-enroll" ./scripts/compose up
+INSTALL_ARGS="--uninstall" ./scripts/compose up
+./scripts/compose down                                  # stop and remove sandbox containers, pods, and networks
 ```
 
-Container home and `/tmp` are bind-mounted from `data/container/home` and `data/container/tmp`. The sandbox uses host networking, so `localhost` in the container reaches services on the host. Config is re-rendered into the container home on every run.
+`./scripts/compose up` is the command to start the sandbox container. It runs in the foreground with the selected `INSTALL_ARGS`. `./scripts/compose down` stops and removes the sandbox container, its pod, and its network, even if a previous run was interrupted.
+
+To run the Pi Roam server in the sandbox after installing:
+
+```bash
+./scripts/compose run --rm --no-deps pi-roam /home/pi/.local/bin/pi-roam server
+```
+
+Container home and `/tmp` are bind-mounted from `data/container/home` and `data/container/tmp`, so the sandbox's Pi data, chats, config, and install persist across container recreation. `./scripts/compose down` does not delete them. The sandbox uses host networking, so `localhost` in the container reaches services on the host. Config is re-rendered into the container home on every run. Only startup package installation runs as root; Pi Roam and the web terminal run as uid/gid 1000. On container start the entrypoint installs `curl`, `jq`, `procps`, `ca-certificates`, native runtime libraries, Chromium with fonts, and the other tools needed for donsetch and for `web_screenshot`, then installs the pinned donsetch v5.7.17 build from GitHub releases under the persistent container path `data/container/home/.local/share/pi-roam/donsetch/v5.7.17` with a `current` symlink. A version marker makes later starts skip the download.
+
+The sandbox's Pi Roam loads its own untracked plugin folder from `data/container/home/.config/pi/plugins/donsetch-pi-roam`. It provides the direct `web_search`, `web_fetch`, `web_crawl`, and `web_screenshot` tools through donsetch's MCP server (`donsetch mcp --supervised`). The plugin folder lives under ignored `data/` and is maintained independently from this repository; after editing it, restart the container's Pi Roam or run `apply` to pick up the changes.
+
+The sandbox and the host Pi Roam server are independent installs with separate data, so chats and settings are not shared between them. `./scripts/compose down` does not stop the host server; use `./scripts/pi-roam stop` for that.
 
 ## Where files live
 
@@ -91,6 +104,8 @@ Container home and `/tmp` are bind-mounted from `data/container/home` and `data/
 | Host config | `data/host/home/.config/pi/server/default` |
 | Host data, logs, cache | `data/host/home/.local/share/pi`, `.local/state/pi`, `.cache/pi` |
 | Sandbox home and `/tmp` | `data/container/home`, `data/container/tmp` |
+| Sandbox donsetch install | `data/container/home/.local/share/pi-roam/donsetch` |
+| Sandbox plugin (untracked) | `data/container/home/.config/pi/plugins/donsetch-pi-roam` |
 | Podman store and runtime | `data/podman/home`, `data/podman/run`, `data/podman/tmp` |
 
 All of `data/` is ignored by Git.
@@ -125,7 +140,7 @@ Re-run the install commands afterward.
 - Binding `0.0.0.0:8799` exposes the sign-in page and API to your local network. Use it only on trusted networks and keep the host firewall closed to untrusted interfaces.
 - Generated `models.json` files are mode `600` and store the API key from `.env`.
 - Download origins are HTTPS, and archives are checked by size and SHA-256, but the manifest itself is not signed. Review the installer if you do not trust `pi.dev` and `dl.earendil.com`.
-- The container runs as root inside rootless Podman; bind-mounted files remain owned by your host user through user namespaces.
+- Inside rootless Podman, only startup package installation runs as root; Pi Roam and its web terminal run as uid 1000, mapped to your host user by `userns_mode: keep-id`. Bind-mounted files remain owned by your host user.
 
 ## License
 

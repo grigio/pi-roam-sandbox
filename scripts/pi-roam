@@ -39,4 +39,45 @@ if [ -z "$node" ] || [ ! -x "$node" ]; then
 fi
 "$node" "$root/scripts/patch-lan-bind.mjs" "$install_root"
 
-exec "$pi_roam" "$@"
+is_stop=0
+for arg in "$@"; do
+  if [ "$arg" = "stop" ]; then
+    is_stop=1
+  fi
+done
+
+if [ "$is_stop" -eq 0 ]; then
+  exec "$pi_roam" "$@"
+fi
+
+status=0
+"$pi_roam" "$@" || status=$?
+
+# Pi Roam's stop can leave pi-env hold helpers behind. Reap whatever still
+# runs from this project's private data directory once the server is stopped.
+pids=
+while read -r pid args; do
+  case "$pid" in
+    ''|*[!0-9]*) continue ;;
+  esac
+  case "$args" in
+    *"$PI_ROAM_HOST_HOME"*|*"$PI_ROAM_HOST_TMP"*) pids="$pids $pid" ;;
+  esac
+done <<EOF
+$(ps -eo pid=,args= 2>/dev/null || true)
+EOF
+
+for pid in $pids; do
+  if [ "$pid" != "$$" ]; then
+    kill "$pid" 2>/dev/null || true
+  fi
+done
+if [ -n "$pids" ]; then
+  sleep 1
+  for pid in $pids; do
+    if [ "$pid" != "$$" ] && kill -0 "$pid" 2>/dev/null; then
+      kill -9 "$pid" 2>/dev/null || true
+    fi
+  done
+fi
+exit "$status"

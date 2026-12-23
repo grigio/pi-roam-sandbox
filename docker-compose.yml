@@ -2,12 +2,17 @@
 # Run it through ./scripts/compose so Podman storage, runtime, and temporary
 # files also stay under ./data. Inside the container, /home/pi and /tmp are
 # bind-mounted from ./data/container. Default is non-interactive
-# (--yes --no-enroll). For the menu:
-#   INSTALL_ARGS="" ./scripts/compose run --rm pi-roam
+# (--yes --no-enroll). Start it with `./scripts/compose up`; for the menu:
+#   INSTALL_ARGS="" ./scripts/compose up
 services:
   pi-roam:
     image: docker.io/library/debian:trixie-slim
     init: true
+    # Map the host user to container uid/gid 1000, so bind-mounted files stay
+    # owned by the host user and the web terminal runs as uid 1000.
+    userns_mode: keep-id
+    # Start as root only for apt-get; the entrypoint drops to uid 1000.
+    user: "0:0"
     # Host networking makes localhost in the container reach services on the host,
     # such as the local model API in .env.
     network_mode: host
@@ -33,16 +38,8 @@ services:
       - ./scripts:/opt/pi-scripts:ro,Z
     stdin_open: true
     tty: true
-    command:
+    entrypoint:
       - /bin/sh
-      - -eu
-      - -c
-      - |
-        apt-get update -qq
-        apt-get install -y -qq --no-install-recommends \
-          ca-certificates curl gzip jq libatomic1 libstdc++6 procps tar
-        rm -rf /var/lib/apt/lists/*
-        mkdir -p "$$HOME"
-        PI_CONFIG_SRC=/opt/pi-scripts sh /opt/pi-scripts/render-config.sh "$$HOME/.config/pi/server/default"
-        curl -fsSL https://pi.dev/roam/install.sh -o /tmp/pi-roam-install.sh
-        exec sh /tmp/pi-roam-install.sh $$INSTALL_ARGS
+      - /opt/pi-scripts/container-entrypoint.sh
+    command:
+      - install

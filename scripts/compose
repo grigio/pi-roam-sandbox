@@ -14,20 +14,25 @@ done
 root=$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd -P)
 
 podman_root=$root/data/podman
-export PI_ROAM_ROOT=$root
-export HOME=$podman_root/home
-export XDG_CONFIG_HOME=$HOME/.config
-export XDG_DATA_HOME=$HOME/.local/share
-export XDG_STATE_HOME=$HOME/.local/state
-export XDG_CACHE_HOME=$HOME/.cache
-export XDG_RUNTIME_DIR=$podman_root/run
-export TMPDIR=$podman_root/tmp
+export PI_ROAM_ROOT="$root"
+export HOME="$podman_root/home"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_DATA_HOME="$HOME/.local/share"
+export XDG_STATE_HOME="$HOME/.local/state"
+export XDG_CACHE_HOME="$HOME/.cache"
+export XDG_RUNTIME_DIR="$podman_root/run"
+export TMPDIR="$podman_root/tmp"
+# Rootless Podman otherwise leaves a long-lived catatonit pause process behind
+# for every storage root. Avoid leaking one for this project's private store.
+export PODMAN_NO_PAUSE_PROCESS=1
 
 mkdir -p "$HOME" "$XDG_CONFIG_HOME/containers" "$XDG_DATA_HOME" \
   "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" "$TMPDIR" \
   "$root/data/container/home" "$root/data/container/tmp"
 chmod 700 "$HOME" "$XDG_RUNTIME_DIR" "$TMPDIR"
-chmod 1777 "$root/data/container/tmp"
+if [ "$(stat -c '%a' "$root/data/container/tmp" 2>/dev/null || true)" != 1777 ]; then
+  chmod 1777 "$root/data/container/tmp"
+fi
 
 storage_conf=$XDG_CONFIG_HOME/containers/storage.conf
 if [ ! -f "$storage_conf" ]; then
@@ -52,5 +57,87 @@ EOF
   chmod 600 "$storage_conf"
 fi
 
+is_down=0
+down_help=0
+down_volumes=0
+expect_value=0
+command_seen=0
+for arg in "$@"; do
+  if [ "$expect_value" -eq 1 ]; then
+    expect_value=0
+    continue
+  fi
+  if [ "$command_seen" -eq 0 ]; then
+    case "$arg" in
+      --in-pod|--pod-args|--env-file|-f|--file|--profile|-p|--project-name|\
+      --podman-path|--podman-args|--podman-pull-args|--podman-push-args|\
+      --podman-build-args|--podman-inspect-args|--podman-run-args|\
+      --podman-start-args|--podman-stop-args|--podman-rm-args|\
+      --podman-volume-args|--parallel)
+        expect_value=1
+        ;;
+      -*) ;;
+      *)
+        command_seen=1
+        if [ "$arg" = down ]; then
+          is_down=1
+        fi
+        ;;
+    esac
+  elif [ "$is_down" -eq 1 ]; then
+    case "$arg" in
+      -h|--help) down_help=1 ;;
+      -v|--volumes) down_volumes=1 ;;
+    esac
+  fi
+done
+
 cd "$root"
+
+if [ "$is_down" -eq 1 ]; then
+  if [ "$down_help" -eq 1 ]; then
+    cat <<'EOF'
+Usage: ./scripts/compose down [-v|--volumes]
+
+Stop and remove all sandbox containers, pods, and networks for this project.
+EOF
+    exit 0
+  fi
+
+  # Clean up every container in this project's private Podman store. This
+  # includes containers created by `compose run` (random *_tmp* names) that
+  # `podman-compose down` does not recognize as part of the compose project.
+  status=0
+  podman rm --all --force --time 10 >/dev/null || status=$?
+  podman pod rm --all --force >/dev/null || status=$?
+  podman network prune --force >/dev/null || status=$?
+  if [ "$down_volumes" -eq 1 ]; then
+    podman volume prune --force >/dev/null || status=$?
+  fi
+
+  # Clean up a rootless pause process left by an older wrapper once idle.
+  if [ -z "$(podman ps -aq 2>/dev/null || true)" ] \
+    && [ -z "$(podman pod ps -q 2>/dev/null || true)" ]; then
+    pause_pid_file=$XDG_RUNTIME_DIR/libpod/tmp/pause.pid
+    if [ -f "$pause_pid_file" ]; then
+      pause_pid=$(cat "$pause_pid_file" 2>/dev/null || true)
+      case "$pause_pid" in
+        ''|*[!0-9]*) ;;
+        *)
+          cmdline=
+          if [ -r "/proc/$pause_pid/cmdline" ]; then
+            cmdline=$(tr '\0' ' ' < "/proc/$pause_pid/cmdline" 2>/dev/null || true)
+          fi
+          case "$cmdline" in
+            catatonit*) kill "$pause_pid" 2>/dev/null || true ;;
+          esac
+          ;;
+      esac
+      rm -f "$pause_pid_file"
+    fi
+  fi
+
+  exit "$status"
+fi
+
 exec podman compose "$@"
